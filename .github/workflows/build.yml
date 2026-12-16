@@ -1,0 +1,37 @@
+name: Build arm64 IPA
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack project
+        run: unzip -q ChatGPT-for-Legacy-iOS-arm64.zip
+      - name: Build
+        working-directory: ChatGPT-for-Legacy-iOS-master
+        run: |
+          set -o pipefail
+          xcodebuild -project ChatGPT.xcodeproj -target ChatGPT -configuration Release -sdk iphoneos ARCHS=arm64 ONLY_ACTIVE_ARCH=NO IPHONEOS_DEPLOYMENT_TARGET=12.0 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" SYMROOT="$PWD/build" build 2>&1 | tee build.log
+      - name: Verify architecture
+        working-directory: ChatGPT-for-Legacy-iOS-master
+        run: lipo -archs build/Release-iphoneos/ChatGPT.app/ChatGPT
+      - name: Fakesign
+        working-directory: ChatGPT-for-Legacy-iOS-master
+        run: |
+          brew install ldid
+          ldid -S build/Release-iphoneos/ChatGPT.app/ChatGPT
+      - name: Package IPA
+        working-directory: ChatGPT-for-Legacy-iOS-master
+        run: |
+          mkdir Payload
+          cp -R build/Release-iphoneos/ChatGPT.app Payload/
+          zip -qry ChatGPT-arm64.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChatGPT-arm64-ipa
+          path: ChatGPT-for-Legacy-iOS-master/ChatGPT-arm64.ipa
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-log
+          path: ChatGPT-for-Legacy-iOS-master/build.log
